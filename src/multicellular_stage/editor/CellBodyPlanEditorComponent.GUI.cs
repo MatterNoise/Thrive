@@ -10,7 +10,7 @@ using Systems;
 /// </content>
 public partial class CellBodyPlanEditorComponent
 {
-    private static Hex[] autoGrowthOrderCalculationHeighborOrder =
+    private static Hex[] autoGrowthOrderCalculationNeighborOrder =
     [
         new(0, -1),
         new(-1, 0),
@@ -104,6 +104,7 @@ public partial class CellBodyPlanEditorComponent
         base.OnTranslationsChanged();
 
         organismStatisticsPanel.OnTranslationsChanged();
+        autoEvoPredictionPanel.OnTranslationsChanged();
 
         UpdateSpecializationDisplay();
 
@@ -146,7 +147,7 @@ public partial class CellBodyPlanEditorComponent
     ///   selectable.
     ///   https://github.com/Revolutionary-Games/Thrive/issues/5863
     /// </summary>
-    private void HandleProcessList(EnergyBalanceInfoFull energyBalance, IBiomeConditions biome)
+    private void HandleProcessList(EnergyBalanceInfoFull energyBalance, IBiomeConditions biome, float sizePenalty)
     {
         // TODO: this used to have an unused "cells" parameter so figure out why it was added and if it should have
         // done something
@@ -166,7 +167,7 @@ public partial class CellBodyPlanEditorComponent
 
             var specialization =
                 MicrobeInternalCalculations.CalculateSpecializationBonus(cellType.Key.ModifiableOrganelles,
-                    tempMemory3);
+                    tempMemory3) * sizePenalty;
 
             for (int i = 0; i < newProcesses.Count; ++i)
             {
@@ -310,22 +311,26 @@ public partial class CellBodyPlanEditorComponent
         var toAssign = new Queue<CellTemplate>();
         var unassigned = new Dictionary<Hex, CellTemplate>();
 
-        foreach (var cell in editedMicrobeCells)
+        foreach (var cell in growthOrderGUI.ApplyOrderingToItems(
+                     editedMicrobeCells.AsModifiable().Select(a => a.Data!)))
         {
-            unassigned.Add(cell.Position, cell.Data!);
+            if (toAssign.Count == 0)
+            {
+                // This sets the root of the growth order
+                toAssign.Enqueue(cell);
+                continue;
+            }
+
+            unassigned.Add(cell.Position, cell);
         }
 
         var finalOrder = new List<CellTemplate>();
-
-        // Assign the root of the growth order
-        toAssign.Enqueue(editedMicrobeCells[0].Data!);
-        unassigned.Remove(editedMicrobeCells[0].Position);
 
         while (toAssign.Count > 0)
         {
             var current = toAssign.Dequeue();
 
-            foreach (var neighbor in autoGrowthOrderCalculationHeighborOrder)
+            foreach (var neighbor in autoGrowthOrderCalculationNeighborOrder)
             {
                 if (unassigned.ContainsKey(current.Position + neighbor))
                 {
@@ -434,19 +439,32 @@ public partial class CellBodyPlanEditorComponent
         float maxSpecialization = -1;
         string mostSpecializedCellName = Localization.Translate("NONE");
 
-        var cells = editedMicrobeCells;
+        // Uses the same cells (with pending cell type edits applied) as the stats calculations so that the shown
+        // values match each other
+        var cells = GetCurrentCellsWithLatestTypes();
 
         var count = cells.Count;
+
+        // The layout can be empty, for example while the last cell is picked up to be moved, so this avoids dividing
+        // by zero below
+        if (count == 0)
+        {
+            organismStatisticsPanel.UpdateCellBodyPlanSpecialization(1, 0, 1, mostSpecializedCellName);
+            return;
+        }
+
         for (int i = 0; i < count; ++i)
         {
             var cell = cells[i].Data!;
-            var type = GetEditedCellDataIfEdited(cell.ModifiableCellType);
+            var type = cell.ModifiableCellType;
 
             var specialization =
                 MicrobeInternalCalculations.CalculateSpecializationBonus(type.ModifiableOrganelles, tempMemory3);
             var adjacencySpecialization =
                 CellBodyPlanInternalCalculations.GetAdjacencySpecializationBonusFromBodyPlan(cell, cells);
 
+            // The size penalty is intentionally not included here as it is shown separately (and the same way
+            // as MulticellularSpecies.CalculateAverageSpecialization and the macroscopic conditions)
             totalSpecialization += specialization * adjacencySpecialization;
 
             if (specialization > maxSpecialization)
@@ -458,6 +476,10 @@ public partial class CellBodyPlanEditorComponent
 
         organismStatisticsPanel.UpdateCellBodyPlanSpecialization((float)(totalSpecialization / count), count,
             maxSpecialization, mostSpecializedCellName);
+
+        var totalHexCount = CellBodyPlanInternalCalculations.CalculateTotalHexCount(cells);
+        organismStatisticsPanel.UpdateSizePenalty(
+            CellBodyPlanInternalCalculations.CalculateSizePenaltyMultiplier(totalHexCount), totalHexCount);
     }
 
     private void UpdateReproductionMethodChoice()
@@ -657,6 +679,7 @@ public partial class CellBodyPlanEditorComponent
 
         GUICommon.Instance.PlayButtonPressSound();
         SelectedGameteTypeForPlayer = GameteType.A;
+        autoEvoPrediction.MarkDirty();
     }
 
     private void OnPlayerSetGameteB(bool pressed)
@@ -669,6 +692,7 @@ public partial class CellBodyPlanEditorComponent
 
         GUICommon.Instance.PlayButtonPressSound();
         SelectedGameteTypeForPlayer = GameteType.B;
+        autoEvoPrediction.MarkDirty();
     }
 
     private void UpdateMassBuddingCellCountSlider()

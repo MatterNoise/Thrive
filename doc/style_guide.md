@@ -499,10 +499,10 @@ Godot usage
   `QueueFree`. You can instead call `DetachAndQueueFree`
   instead to detach them from parents automatically.
 
-- The order of Godot overridden methods in a class should be in the
-  following order: (class constructor), `_Ready`, `_EnterTree`, 
-  `_ExitTree`, `_Process`, `_Notification`, `_Input`, `_UnhandledInput`, 
-  (other callbacks)
+- Declare the class constructor before the Godot overrides. Then declare
+  `_Ready`, `_EnterTree`, `_ExitTree`, `_Process` and `_PhysicsProcess`
+  (in either order), `_Notification`, `_Draw`, `_Input`, `_UnhandledInput`,
+  then any other callbacks.
 
 - If you need to access parent objects, don't make a static public
   instance variables, instead pass callbacks etc. around to allow the
@@ -831,15 +831,9 @@ Git
   merge.
 
 - An exception to the above rule are the automatic PRs from
-  [Weblate](https://translate.revolutionarygamesstudio.com/), those
-  must be merged normally, otherwise weblate won't detect that
-  correctly and fixing that requires a lot of manual merging. So merge
-  weblate PRs as separate commits, not squashed. If there is a merge
-  conflict with a Weblate PR or Weblate can't rebase on latest master
-  due to a conflict, a manual merge is needed. For this checkout
-  latest master locally, then fetch the Weblate remote to get the
-  latest code, and finally just merge `weblate/master` to `master` and
-  push the result to `origin/master`.
+  [ThriveDevCenter](https://dev.revolutionarygamesstudio.com/),
+  those should (usually) be merged normally, otherwise contribution info from different 
+  languages gets all mixed up.
 
 - You should not leave the co-authored-by line in a squashed commit if
   all that person did was merge master into the branch to make the
